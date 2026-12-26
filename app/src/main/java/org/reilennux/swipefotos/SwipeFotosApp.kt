@@ -1111,7 +1111,7 @@ private fun decodeDecisions(raw: String?): List<Pair<String, Boolean>> {
         } else {
             val delete = line.substring(0, tab) == "1"
             val uri = line.substring(tab + 1)
-            if (uri.isEmpty()) null else delete to uri
+            if (uri.isEmpty()) null else uri to delete
         }
     }.toList()
 }
