@@ -153,6 +153,7 @@ internal fun SwipeCard(
                                 onSwipe(true)
                             }
                         } else {
+                            flying = true
                             val startX = offsetX
                             val startY = offsetY
                             scope.launch {
@@ -164,6 +165,7 @@ internal fun SwipeCard(
                                     offsetX = startX * remaining
                                     offsetY = startY * remaining
                                 }
+                                flying = false
                             }
                         }
                     } else {

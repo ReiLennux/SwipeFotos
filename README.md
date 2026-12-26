@@ -1,6 +1,6 @@
 # Swipe Fotos
 
-App Android mínima para revisar y borrar fotos locales deslizando el dedo. Sin nube, sin cuentas, sin anuncios y sin permisos de almacenamiento.
+App Android para revisar fotos locales deslizando el dedo y borrar solo las marcadas al final. Interfaz Material 3 Expressive en Compose. Sin nube, sin cuentas, sin anuncios y sin permisos de almacenamiento.
 
 ## Descargar
 
@@ -12,14 +12,16 @@ Requiere Android 9 o superior.
 
 1. Instala el APK y abre la app.
 2. Pulsa **Elegir carpeta** y selecciona una carpeta local, por ejemplo `DCIM/Camera` o `Pictures`. La app recuerda el acceso para la próxima vez.
-3. Desliza la foto a la **izquierda** para eliminarla o a la **derecha** para conservarla.
-4. Al terminar se muestra el resumen. Puedes revisar de nuevo la misma carpeta o elegir otra.
+3. Desliza la foto a la **izquierda** para marcarla y eliminarla al final, o a la **derecha** para conservarla. Nada se borra durante el swipe.
+4. Usa **Deshacer** para revertir el último swipe, tanto si marcaste como si conservaste.
+5. Al terminar se muestra una vista previa con las fotos marcadas. Pulsa el botón grande **Eliminar** para borrarlas de forma definitiva, o **Volver a revisar** para deshacer la última decisión.
+6. Tras el borrado se muestra un resumen con las fotos eliminadas, conservadas y los posibles fallos. Puedes revisar de nuevo la misma carpeta o elegir otra.
 
 La app recorre también las subcarpetas de la carpeta elegida.
 
 ## Comportamiento
 
-- Las fotos se borran directamente del almacenamiento mediante el selector de carpetas de Android (Storage Access Framework). No pasan por una papelera.
+- Las fotos se borran directamente del almacenamiento mediante el selector de carpetas de Android (Storage Access Framework) solo al pulsar el botón final de eliminar. No pasan por una papelera.
 - Se piden permisos de escritura sobre la carpeta. Si el proveedor no permite borrar, la app lo indica y cuenta la foto como no eliminada.
 - No se otorgan permisos amplios de almacenamiento, cámara ni internet. La app no tiene permiso `INTERNET`.
 - En Android 11 o superior el selector del sistema no permite elegir la raíz del almacenamiento interno ni `Download`; elige una subcarpeta como `DCIM/Camera`.
