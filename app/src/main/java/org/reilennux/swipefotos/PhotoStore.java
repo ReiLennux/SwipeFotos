@@ -1,9 +1,13 @@
 package org.reilennux.swipefotos;
 
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.provider.DocumentsContract;
+import android.provider.MediaStore;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,10 +21,16 @@ final class PhotoStore {
     static final class Photo {
         final Uri uri;
         final String name;
+        final boolean mediaStore;
 
         Photo(Uri uri, String name) {
+            this(uri, name, false);
+        }
+
+        Photo(Uri uri, String name, boolean mediaStore) {
             this.uri = uri;
             this.name = name;
+            this.mediaStore = mediaStore;
         }
     }
 
@@ -79,9 +89,58 @@ final class PhotoStore {
         }
     }
 
+    static List<Photo> scanDownloads(ContentResolver resolver) {
+        List<Photo> photos = new ArrayList<>();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return photos;
+        }
+        Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL);
+        String[] projection = {
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.DISPLAY_NAME,
+                MediaStore.Images.Media.MIME_TYPE
+        };
+        String selection;
+        String[] args;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            selection = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
+            args = new String[]{Environment.DIRECTORY_DOWNLOADS + "/%"};
+        } else {
+            selection = MediaStore.Images.Media.DATA + " LIKE ?";
+            args = new String[]{"%/" + Environment.DIRECTORY_DOWNLOADS + "/%"};
+        }
+        String sort = MediaStore.Images.Media.DISPLAY_NAME + " COLLATE NOCASE ASC";
+        try (Cursor cursor = resolver.query(collection, projection, selection, args, sort)) {
+            if (cursor == null) {
+                return photos;
+            }
+            while (cursor.moveToNext()) {
+                long id = cursor.getLong(0);
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
+                if (!isSupportedImage(mime, name)) {
+                    continue;
+                }
+                Uri uri = ContentUris.withAppendedId(collection, id);
+                photos.add(new Photo(uri, name != null ? name : "Imagen", true));
+            }
+        } catch (Exception ignored) {
+            // Si el proveedor falla o no hay permiso, se devuelve lo encontrado.
+        }
+        return photos;
+    }
+
     static boolean delete(ContentResolver resolver, Uri documentUri) {
         try {
             return DocumentsContract.deleteDocument(resolver, documentUri);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static boolean deleteMedia(ContentResolver resolver, Uri mediaUri) {
+        try {
+            return resolver.delete(mediaUri, null, null) > 0;
         } catch (Exception e) {
             return false;
         }

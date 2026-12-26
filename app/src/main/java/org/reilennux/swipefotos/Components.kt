@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -21,6 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -118,24 +124,60 @@ internal fun TonalActionButton(
 
 @Composable
 internal fun FolderChangeButton(
-    onClick: () -> Unit,
+    onPickFolder: () -> Unit,
+    onPickDownloads: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier.size(44.dp),
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_folder_open),
-                contentDescription = "Cambiar carpeta",
-                modifier = Modifier.size(22.dp),
+            IconButton(
+                onClick = { expanded = true },
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_folder_open),
+                    contentDescription = "Cambiar carpeta",
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("Elegir carpeta") },
+                onClick = {
+                    expanded = false
+                    onPickFolder()
+                },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_folder_open),
+                        contentDescription = null,
+                    )
+                },
             )
+            if (onPickDownloads != null) {
+                DropdownMenuItem(
+                    text = { Text("Descargas") },
+                    onClick = {
+                        expanded = false
+                        onPickDownloads()
+                    },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_download),
+                            contentDescription = null,
+                        )
+                    },
+                )
+            }
         }
     }
 }
