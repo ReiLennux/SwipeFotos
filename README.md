@@ -12,7 +12,7 @@ Requiere Android 9 o superior.
 
 1. Instala el APK y abre la app.
 2. Pulsa **Elegir carpeta** y selecciona una carpeta local, por ejemplo `DCIM/Camera` o `Pictures`. La app recuerda el acceso para la próxima vez.
-3. Desliza la foto a la **izquierda** para marcarla y eliminarla al final, o a la **derecha** para conservarla. Nada se borra durante el swipe.
+3. Desliza la foto a la **izquierda** para marcarla y eliminarla al final, o a la **derecha** para conservarla. También puedes usar los botones **Eliminar** y **Conservar**. Nada se borra durante el swipe. La siguiente foto se ve detrás de la actual.
 4. Usa **Deshacer** para revertir el último swipe, tanto si marcaste como si conservaste.
 5. Puedes pulsar **Terminar y revisar** en cualquier momento para ir a la vista previa con lo marcado hasta ese momento. Las fotos sin revisar no se tocan. Con **Seguir revisando** vuelves a donde te quedaste.
 6. En la vista previa se muestran las fotos marcadas. Pulsa el botón grande **Eliminar** para borrarlas de forma definitiva, o **Volver a revisar** para deshacer la última decisión si ya revisaste todo.

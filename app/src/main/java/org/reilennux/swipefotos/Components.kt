@@ -169,7 +169,7 @@ internal fun AppIconBadge(
 
 @Composable
 internal fun SwipeInstruction(
-    arrow: String,
+    icon: Painter,
     title: String,
     subtitle: String,
     containerColor: Color,
@@ -192,10 +192,10 @@ internal fun SwipeInstruction(
                 modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = arrow,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
+                    Icon(
+                        painter = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }

@@ -385,7 +385,7 @@ private fun SetupScreen(message: String?, onPickFolder: () -> Unit) {
             )
             Spacer(Modifier.height(24.dp))
             SwipeInstruction(
-                arrow = "←",
+                icon = painterResource(R.drawable.ic_delete_outline),
                 title = "Desliza a la izquierda",
                 subtitle = "Marca la foto para eliminar",
                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -393,7 +393,7 @@ private fun SetupScreen(message: String?, onPickFolder: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             SwipeInstruction(
-                arrow = "→",
+                icon = painterResource(R.drawable.ic_check_circle_outline),
                 title = "Desliza a la derecha",
                 subtitle = "Conserva la foto",
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -488,12 +488,7 @@ private fun SwipeScreen(
         }.coerceIn(720, 2048)
     }
     val image = rememberPhotoImage(currentPhoto.uri, maxPx, imageLoader)
-
-    LaunchedEffect(nextPhoto?.uri, maxPx) {
-        if (nextPhoto != null) {
-            withContext(Dispatchers.IO) { imageLoader.load(nextPhoto.uri, maxPx) }
-        }
-    }
+    val nextImage = rememberPhotoImage(nextPhoto?.uri ?: currentPhoto.uri, maxPx, imageLoader)
 
     val progressTarget = index.toFloat() / photos.size.toFloat()
     val progress by animateFloatAsState(
@@ -566,10 +561,21 @@ private fun SwipeScreen(
                 .fillMaxWidth()
                 .padding(top = 14.dp, bottom = 10.dp),
         ) {
+            if (nextPhoto != null) {
+                SwipeBackgroundCard(
+                    photo = nextPhoto,
+                    image = nextImage,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                )
+            }
             SwipeCard(
                 photo = currentPhoto,
                 image = image,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 20.dp),
                 onSwipe = { delete -> onSwipe(currentPhoto, delete) },
             )
         }
@@ -577,51 +583,57 @@ private fun SwipeScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 10.dp),
+                .padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SwipeHint(
-                text = "← Eliminar",
-                color = MaterialTheme.colorScheme.error,
+            TonalActionButton(
+                text = "Eliminar",
+                onClick = { onSwipe(currentPhoto, true) },
+                height = 56.dp,
+                icon = painterResource(R.drawable.ic_delete_outline),
                 modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
             )
+            TonalActionButton(
+                text = "Conservar",
+                onClick = { onSwipe(currentPhoto, false) },
+                height = 56.dp,
+                icon = painterResource(R.drawable.ic_check_circle_outline),
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             TonalActionButton(
                 text = "Deshacer",
                 onClick = onUndo,
                 enabled = index > 0,
                 height = 56.dp,
                 icon = painterResource(R.drawable.ic_undo),
-            )
-            SwipeHint(
-                text = "Conservar →",
-                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
+            TonalActionButton(
+                text = "Terminar",
+                onClick = onFinish,
+                enabled = index > 0,
+                height = 56.dp,
+                icon = painterResource(R.drawable.ic_check_circle_outline),
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
-        TonalActionButton(
-            text = "Terminar y revisar",
-            onClick = onFinish,
-            enabled = index > 0,
-            height = 56.dp,
-            icon = painterResource(R.drawable.ic_check_circle_outline),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-        )
     }
-}
-
-@Composable
-private fun SwipeHint(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier,
-        color = color,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Black,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-    )
 }
 
 @Composable

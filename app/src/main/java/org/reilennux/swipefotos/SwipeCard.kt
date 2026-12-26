@@ -179,7 +179,7 @@ internal fun SwipeCard(
             is PhotoImage.Ready -> Image(
                 bitmap = image.bitmap.asImageBitmap(),
                 contentDescription = photo.name,
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -211,7 +211,7 @@ internal fun SwipeCard(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "No se pudo mostrar esta imagen\nDesliza → para conservarla",
+                    text = "No se pudo mostrar esta imagen\nDesliza a la derecha para conservarla",
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -237,6 +237,39 @@ internal fun SwipeCard(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(18.dp),
+        )
+    }
+}
+
+@Composable
+internal fun SwipeBackgroundCard(
+    photo: PhotoStore.Photo,
+    image: PhotoImage,
+    modifier: Modifier = Modifier,
+) {
+    val cardShape = RoundedCornerShape(34.dp)
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                shadowElevation = 12.dp.toPx()
+                shape = cardShape
+                clip = true
+            }
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), cardShape),
+    ) {
+        if (image is PhotoImage.Ready) {
+            Image(
+                bitmap = image.bitmap.asImageBitmap(),
+                contentDescription = photo.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)),
         )
     }
 }
