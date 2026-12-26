@@ -30,14 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -62,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -301,7 +294,7 @@ private fun SetupScreen(message: String?, onPickFolder: () -> Unit) {
                 .padding(vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AppIconBadge(icon = Icons.Rounded.PhotoLibrary)
+            AppIconBadge(icon = painterResource(R.drawable.ic_photo_library))
             Spacer(Modifier.height(18.dp))
             Text(
                 text = "Swipe Fotos",
@@ -353,7 +346,7 @@ private fun SetupScreen(message: String?, onPickFolder: () -> Unit) {
             PrimaryActionButton(
                 text = "Elegir carpeta",
                 onClick = onPickFolder,
-                icon = Icons.Rounded.FolderOpen,
+                icon = painterResource(R.drawable.ic_folder_open),
                 modifier = Modifier.fillMaxWidth(),
                 height = 68.dp,
             )
@@ -520,7 +513,7 @@ private fun SwipeScreen(
                 onClick = onUndo,
                 enabled = index > 0,
                 height = 56.dp,
-                icon = Icons.AutoMirrored.Rounded.Undo,
+                icon = painterResource(R.drawable.ic_undo),
             )
             SwipeHint(
                 text = "Conservar →",
@@ -622,7 +615,7 @@ private fun PreviewScreen(
             PrimaryActionButton(
                 text = if (toDelete.size == 1) "Eliminar 1 foto" else "Eliminar ${toDelete.size} fotos",
                 onClick = onConfirm,
-                icon = Icons.Rounded.DeleteOutline,
+                icon = painterResource(R.drawable.ic_delete_outline),
                 modifier = Modifier.fillMaxWidth(),
                 height = 76.dp,
                 containerColor = MaterialTheme.colorScheme.error,
@@ -631,7 +624,7 @@ private fun PreviewScreen(
             TonalActionButton(
                 text = "Volver a revisar",
                 onClick = onBack,
-                icon = Icons.AutoMirrored.Rounded.Undo,
+                icon = painterResource(R.drawable.ic_undo),
                 modifier = Modifier.fillMaxWidth(),
                 height = 56.dp,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -661,7 +654,7 @@ private fun PreviewItem(photo: PhotoStore.Photo, thumbLoader: PhotoLoader) {
                 )
 
                 PhotoImage.Loading -> Icon(
-                    imageVector = Icons.Rounded.PhotoLibrary,
+                    painter = painterResource(R.drawable.ic_photo_library),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                     modifier = Modifier
@@ -670,7 +663,7 @@ private fun PreviewItem(photo: PhotoStore.Photo, thumbLoader: PhotoLoader) {
                 )
 
                 PhotoImage.Error -> Icon(
-                    imageVector = Icons.Rounded.ErrorOutline,
+                    painter = painterResource(R.drawable.ic_error_outline),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier
@@ -687,7 +680,7 @@ private fun PreviewItem(photo: PhotoStore.Photo, thumbLoader: PhotoLoader) {
                 contentColor = MaterialTheme.colorScheme.onError,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    painter = painterResource(R.drawable.ic_delete_outline),
                     contentDescription = "Marcada para eliminar",
                     modifier = Modifier
                         .padding(6.dp)
@@ -720,7 +713,7 @@ private fun PreviewEmptyScreen(onBack: () -> Unit, onPickFolder: () -> Unit) {
                 .padding(vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AppIconBadge(icon = Icons.Rounded.PhotoLibrary)
+            AppIconBadge(icon = painterResource(R.drawable.ic_photo_library))
             Spacer(Modifier.height(18.dp))
             Text(
                 text = "No hay fotos marcadas",
@@ -740,7 +733,7 @@ private fun PreviewEmptyScreen(onBack: () -> Unit, onPickFolder: () -> Unit) {
             PrimaryActionButton(
                 text = "Volver a revisar",
                 onClick = onBack,
-                icon = Icons.AutoMirrored.Rounded.Undo,
+                icon = painterResource(R.drawable.ic_undo),
                 modifier = Modifier.fillMaxWidth(),
                 height = 64.dp,
             )
@@ -748,7 +741,7 @@ private fun PreviewEmptyScreen(onBack: () -> Unit, onPickFolder: () -> Unit) {
             TonalActionButton(
                 text = "Elegir otra carpeta",
                 onClick = onPickFolder,
-                icon = Icons.Rounded.FolderOpen,
+                icon = painterResource(R.drawable.ic_folder_open),
                 modifier = Modifier.fillMaxWidth(),
                 height = 56.dp,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -815,7 +808,7 @@ private fun DoneScreen(result: SessionResult, onRescan: () -> Unit, onPickFolder
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AppIconBadge(
-                icon = if (hasFailures) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircleOutline,
+                icon = if (hasFailures) painterResource(R.drawable.ic_error_outline) else painterResource(R.drawable.ic_check_circle_outline),
                 containerColor = if (hasFailures) {
                     MaterialTheme.colorScheme.errorContainer
                 } else {
@@ -900,7 +893,7 @@ private fun DoneScreen(result: SessionResult, onRescan: () -> Unit, onPickFolder
             PrimaryActionButton(
                 text = "Revisar de nuevo",
                 onClick = onRescan,
-                icon = Icons.Rounded.RestartAlt,
+                icon = painterResource(R.drawable.ic_refresh),
                 modifier = Modifier.fillMaxWidth(),
                 height = 68.dp,
             )
@@ -908,7 +901,7 @@ private fun DoneScreen(result: SessionResult, onRescan: () -> Unit, onPickFolder
             TonalActionButton(
                 text = "Elegir otra carpeta",
                 onClick = onPickFolder,
-                icon = Icons.Rounded.FolderOpen,
+                icon = painterResource(R.drawable.ic_folder_open),
                 modifier = Modifier.fillMaxWidth(),
                 height = 56.dp,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -933,7 +926,7 @@ private fun EmptyScreen(folderLabel: String, onPickFolder: () -> Unit, onRescan:
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AppIconBadge(
-                icon = Icons.Rounded.PhotoLibrary,
+                icon = painterResource(R.drawable.ic_photo_library),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 rotation = 0f,
@@ -957,7 +950,7 @@ private fun EmptyScreen(folderLabel: String, onPickFolder: () -> Unit, onRescan:
             PrimaryActionButton(
                 text = "Elegir otra carpeta",
                 onClick = onPickFolder,
-                icon = Icons.Rounded.FolderOpen,
+                icon = painterResource(R.drawable.ic_folder_open),
                 modifier = Modifier.fillMaxWidth(),
                 height = 64.dp,
             )
@@ -965,7 +958,7 @@ private fun EmptyScreen(folderLabel: String, onPickFolder: () -> Unit, onRescan:
             TonalActionButton(
                 text = "Volver a revisar",
                 onClick = onRescan,
-                icon = Icons.Rounded.RestartAlt,
+                icon = painterResource(R.drawable.ic_refresh),
                 modifier = Modifier.fillMaxWidth(),
                 height = 56.dp,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

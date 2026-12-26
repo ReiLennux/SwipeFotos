@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -38,7 +38,7 @@ internal fun PrimaryActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     height: Dp = 64.dp,
-    icon: ImageVector? = null,
+    icon: Painter? = null,
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
@@ -57,7 +57,7 @@ internal fun PrimaryActionButton(
     ) {
         if (icon != null) {
             Icon(
-                imageVector = icon,
+                painter = icon,
                 contentDescription = null,
                 modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)),
             )
@@ -80,7 +80,7 @@ internal fun TonalActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     height: Dp = 56.dp,
-    icon: ImageVector? = null,
+    icon: Painter? = null,
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
@@ -99,7 +99,7 @@ internal fun TonalActionButton(
     ) {
         if (icon != null) {
             Icon(
-                imageVector = icon,
+                painter = icon,
                 contentDescription = null,
                 modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)),
             )
@@ -116,7 +116,7 @@ internal fun TonalActionButton(
 
 @Composable
 internal fun AppIconBadge(
-    icon: ImageVector,
+    icon: Painter,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -133,7 +133,7 @@ internal fun AppIconBadge(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = icon,
+                painter = icon,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
             )
