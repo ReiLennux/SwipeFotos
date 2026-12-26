@@ -16,6 +16,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -111,6 +113,30 @@ internal fun TonalActionButton(
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+internal fun FolderChangeButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.size(44.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_folder_open),
+                contentDescription = "Cambiar carpeta",
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 

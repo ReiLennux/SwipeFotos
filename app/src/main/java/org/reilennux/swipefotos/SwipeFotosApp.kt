@@ -2,6 +2,7 @@ package org.reilennux.swipefotos
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,6 +66,8 @@ import kotlinx.coroutines.withContext
 
 private const val PREFS_NAME = "swipe_fotos"
 private const val KEY_TREE_URI = "tree_uri"
+private const val KEY_DECISIONS = "decisions"
+private const val KEY_FINISHED = "finished"
 
 private enum class Screen { SETUP, LOADING, SWIPE, PREVIEW, DELETING, DONE, EMPTY }
 
@@ -77,6 +80,7 @@ private data class SessionResult(
     val deleted: Int,
     val kept: Int,
     val failed: List<String>,
+    val unreviewed: Int,
 )
 
 private data class AppState(
@@ -84,6 +88,7 @@ private data class AppState(
     val folderUri: Uri? = null,
     val photos: List<PhotoStore.Photo> = emptyList(),
     val decisions: List<Decision> = emptyList(),
+    val finished: Boolean = false,
     val result: SessionResult? = null,
     val message: String? = null,
 )
@@ -98,23 +103,51 @@ internal fun SwipeFotosApp() {
     var ui by remember { mutableStateOf(AppState()) }
     var scanToken by remember { mutableIntStateOf(0) }
 
-    fun startScan(uri: Uri) {
+    fun startScan(uri: Uri, restoreProgress: Boolean) {
         val token = ++scanToken
+        if (!restoreProgress) clearProgress(prefs)
+        val savedRaw = if (restoreProgress) prefs.getString(KEY_DECISIONS, null) else null
+        val savedFinished = if (restoreProgress) prefs.getBoolean(KEY_FINISHED, false) else false
         ui = ui.copy(
             screen = Screen.LOADING,
             folderUri = uri,
             photos = emptyList(),
             decisions = emptyList(),
+            finished = false,
             result = null,
             message = null,
         )
         scope.launch {
             val found = withContext(Dispatchers.IO) { PhotoStore.scan(context.contentResolver, uri) }
             if (token == scanToken) {
+                val saved = decodeDecisions(savedRaw)
+                val restored = ArrayList<Decision>()
+                if (restoreProgress) {
+                    for (i in found.indices) {
+                        val entry = saved.getOrNull(i) ?: break
+                        if (entry.first == found[i].uri.toString()) {
+                            restored.add(Decision(found[i], entry.second))
+                        } else {
+                            break
+                        }
+                    }
+                }
+                val allReviewed = found.isNotEmpty() && restored.size >= found.size
+                val finished = found.isNotEmpty() &&
+                    (allReviewed || (savedFinished && restored.isNotEmpty()))
+                val screen = when {
+                    found.isEmpty() -> Screen.EMPTY
+                    finished -> Screen.PREVIEW
+                    else -> Screen.SWIPE
+                }
+                if (restoreProgress) {
+                    if (found.isEmpty()) clearProgress(prefs) else saveProgress(prefs, restored, finished)
+                }
                 ui = ui.copy(
                     photos = found,
-                    decisions = emptyList(),
-                    screen = if (found.isEmpty()) Screen.EMPTY else Screen.SWIPE,
+                    decisions = restored,
+                    finished = finished,
+                    screen = screen,
                 )
             }
         }
@@ -124,32 +157,36 @@ internal fun SwipeFotosApp() {
         if (uri == null) return@rememberLauncherForActivityResult
         if (!persistAccess(context, uri)) {
             prefs.edit().remove(KEY_TREE_URI).apply()
+            clearProgress(prefs)
             ui = ui.copy(
                 screen = Screen.SETUP,
                 photos = emptyList(),
                 decisions = emptyList(),
+                finished = false,
                 result = null,
                 message = "Esa carpeta no permite eliminar archivos. Elige otra carpeta.",
             )
             return@rememberLauncherForActivityResult
         }
         prefs.edit().putString(KEY_TREE_URI, uri.toString()).apply()
-        startScan(uri)
+        startScan(uri, restoreProgress = false)
     }
 
     LaunchedEffect(Unit) {
         val saved = prefs.getString(KEY_TREE_URI, null)
         val uri = saved?.let { runCatching { Uri.parse(it) }.getOrNull() }
         if (uri == null) {
+            clearProgress(prefs)
             ui = ui.copy(screen = Screen.SETUP, message = null)
         } else if (!hasPersistedAccess(context, uri)) {
             prefs.edit().remove(KEY_TREE_URI).apply()
+            clearProgress(prefs)
             ui = ui.copy(
                 screen = Screen.SETUP,
                 message = "Vuelve a elegir la carpeta para renovar el acceso.",
             )
         } else {
-            startScan(uri)
+            startScan(uri, restoreProgress = true)
         }
     }
 
@@ -161,12 +198,13 @@ internal fun SwipeFotosApp() {
             ui = ui.copy(screen = Screen.SETUP)
         } else if (!hasPersistedAccess(context, uri)) {
             prefs.edit().remove(KEY_TREE_URI).apply()
+            clearProgress(prefs)
             ui = ui.copy(
                 screen = Screen.SETUP,
                 message = "Vuelve a elegir la carpeta para renovar el acceso.",
             )
         } else {
-            startScan(uri)
+            startScan(uri, restoreProgress = false)
         }
     }
 
@@ -175,19 +213,49 @@ internal fun SwipeFotosApp() {
         val expected = current.photos.getOrNull(current.decisions.size)
         if (current.screen == Screen.SWIPE && expected?.uri == photo.uri) {
             val newDecisions = current.decisions + Decision(photo, delete)
+            val allReviewed = newDecisions.size >= current.photos.size
+            saveProgress(prefs, newDecisions, allReviewed)
             ui = current.copy(
                 decisions = newDecisions,
-                screen = if (newDecisions.size >= current.photos.size) Screen.PREVIEW else Screen.SWIPE,
+                finished = allReviewed,
+                screen = if (allReviewed) Screen.PREVIEW else Screen.SWIPE,
             )
         }
     }
 
     val undo: () -> Unit = {
         if (ui.decisions.isNotEmpty()) {
+            val newDecisions = ui.decisions.dropLast(1)
+            saveProgress(prefs, newDecisions, false)
             ui = ui.copy(
-                decisions = ui.decisions.dropLast(1),
+                decisions = newDecisions,
+                finished = false,
                 screen = Screen.SWIPE,
             )
+        }
+    }
+
+    val finishReview: () -> Unit = {
+        val current = ui
+        if (current.screen == Screen.SWIPE && current.decisions.isNotEmpty()) {
+            saveProgress(prefs, current.decisions, true)
+            ui = current.copy(
+                finished = true,
+                screen = Screen.PREVIEW,
+            )
+        }
+    }
+
+    val backFromPreview: () -> Unit = {
+        val current = ui
+        if (current.decisions.size < current.photos.size) {
+            saveProgress(prefs, current.decisions, false)
+            ui = current.copy(
+                finished = false,
+                screen = Screen.SWIPE,
+            )
+        } else {
+            undo()
         }
     }
 
@@ -196,6 +264,8 @@ internal fun SwipeFotosApp() {
         val toDelete = current.decisions.filter { it.delete }.map { it.photo }
         if (toDelete.isNotEmpty() && current.screen == Screen.PREVIEW) {
             val kept = current.decisions.count { !it.delete }
+            val unreviewed = (current.photos.size - current.decisions.size).coerceAtLeast(0)
+            clearProgress(prefs)
             ui = current.copy(screen = Screen.DELETING)
             scope.launch {
                 val failed = withContext(Dispatchers.IO) {
@@ -208,6 +278,7 @@ internal fun SwipeFotosApp() {
                         deleted = toDelete.size - failed.size,
                         kept = kept,
                         failed = failed,
+                        unreviewed = unreviewed,
                     ),
                     screen = Screen.DONE,
                 )
@@ -247,13 +318,16 @@ internal fun SwipeFotosApp() {
                         imageLoader = photoLoader,
                         onSwipe = onSwipe,
                         onUndo = undo,
+                        onFinish = finishReview,
+                        onChangeFolder = pickFolder,
                     )
 
                     Screen.PREVIEW -> PreviewScreen(
                         decisions = ui.decisions,
+                        totalPhotos = ui.photos.size,
                         thumbLoader = thumbLoader,
                         onConfirm = confirmDelete,
-                        onBack = undo,
+                        onBack = backFromPreview,
                         onPickFolder = pickFolder,
                     )
 
@@ -401,6 +475,8 @@ private fun SwipeScreen(
     imageLoader: PhotoLoader,
     onSwipe: (PhotoStore.Photo, Boolean) -> Unit,
     onUndo: () -> Unit,
+    onFinish: () -> Unit,
+    onChangeFolder: () -> Unit,
 ) {
     val currentPhoto = photos.getOrNull(index) ?: return
     val nextPhoto = photos.getOrNull(index + 1)
@@ -452,7 +528,8 @@ private fun SwipeScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            FolderChangeButton(onClick = onChangeFolder)
+            Spacer(Modifier.width(8.dp))
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -460,7 +537,7 @@ private fun SwipeScreen(
             ) {
                 Text(
                     text = "${index + 1} / ${photos.size}",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Black,
                 )
@@ -521,6 +598,16 @@ private fun SwipeScreen(
                 modifier = Modifier.weight(1f),
             )
         }
+        TonalActionButton(
+            text = "Terminar y revisar",
+            onClick = onFinish,
+            enabled = index > 0,
+            height = 56.dp,
+            icon = painterResource(R.drawable.ic_check_circle_outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+        )
     }
 }
 
@@ -540,14 +627,23 @@ private fun SwipeHint(text: String, color: Color, modifier: Modifier = Modifier)
 @Composable
 private fun PreviewScreen(
     decisions: List<Decision>,
+    totalPhotos: Int,
     thumbLoader: PhotoLoader,
     onConfirm: () -> Unit,
     onBack: () -> Unit,
     onPickFolder: () -> Unit,
 ) {
     val toDelete = remember(decisions) { decisions.filter { it.delete }.map { it.photo } }
+    val allReviewed = decisions.size >= totalPhotos
+    val pending = (totalPhotos - decisions.size).coerceAtLeast(0)
+    val backLabel = if (allReviewed) "Volver a revisar" else "Seguir revisando"
     if (toDelete.isEmpty()) {
-        PreviewEmptyScreen(onBack = onBack, onPickFolder = onPickFolder)
+        PreviewEmptyScreen(
+            onBack = onBack,
+            onPickFolder = onPickFolder,
+            backLabel = backLabel,
+            pending = pending,
+        )
         return
     }
 
@@ -570,12 +666,18 @@ private fun PreviewScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Revisa la vista previa. Al confirmar, se borrarán directamente de la carpeta.",
+                    text = if (pending > 0) {
+                        "Revisaste ${decisions.size} de $totalPhotos fotos. Las $pending restantes no se tocarán."
+                    } else {
+                        "Revisa la vista previa. Al confirmar, se borrarán directamente de la carpeta."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(8.dp))
+            FolderChangeButton(onClick = onPickFolder)
+            Spacer(Modifier.width(8.dp))
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -583,7 +685,7 @@ private fun PreviewScreen(
             ) {
                 Text(
                     text = toDelete.size.toString(),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Black,
                 )
@@ -622,9 +724,11 @@ private fun PreviewScreen(
                 contentColor = MaterialTheme.colorScheme.onError,
             )
             TonalActionButton(
-                text = "Volver a revisar",
+                text = backLabel,
                 onClick = onBack,
-                icon = painterResource(R.drawable.ic_undo),
+                icon = painterResource(
+                    if (allReviewed) R.drawable.ic_undo else R.drawable.ic_arrow_forward
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 height = 56.dp,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -700,7 +804,12 @@ private fun PreviewItem(photo: PhotoStore.Photo, thumbLoader: PhotoLoader) {
 }
 
 @Composable
-private fun PreviewEmptyScreen(onBack: () -> Unit, onPickFolder: () -> Unit) {
+private fun PreviewEmptyScreen(
+    onBack: () -> Unit,
+    onPickFolder: () -> Unit,
+    backLabel: String,
+    pending: Int,
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -724,16 +833,22 @@ private fun PreviewEmptyScreen(onBack: () -> Unit, onPickFolder: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Ninguna foto está marcada para eliminar. Se conservarán todas.",
+                text = if (pending > 0) {
+                    "Ninguna de las fotos revisadas está marcada para eliminar. Quedan $pending sin revisar."
+                } else {
+                    "Ninguna foto está marcada para eliminar. Se conservarán todas."
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
             PrimaryActionButton(
-                text = "Volver a revisar",
+                text = backLabel,
                 onClick = onBack,
-                icon = painterResource(R.drawable.ic_undo),
+                icon = painterResource(
+                    if (pending > 0) R.drawable.ic_arrow_forward else R.drawable.ic_undo
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 height = 64.dp,
             )
@@ -865,6 +980,19 @@ private fun DoneScreen(result: SessionResult, onRescan: () -> Unit, onPickFolder
                     )
                 }
             }
+            if (result.unreviewed > 0) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = if (result.unreviewed == 1) {
+                        "No revisaste 1 foto; sigue intacta en la carpeta."
+                    } else {
+                        "No revisaste ${result.unreviewed} fotos; siguen intactas en la carpeta."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
             if (hasFailures) {
                 Spacer(Modifier.height(14.dp))
                 Surface(
@@ -966,6 +1094,41 @@ private fun EmptyScreen(folderLabel: String, onPickFolder: () -> Unit, onRescan:
             )
         }
     }
+}
+
+private fun encodeDecisions(decisions: List<Decision>): String {
+    return decisions.joinToString("\n") { decision ->
+        (if (decision.delete) "1" else "0") + "\t" + decision.photo.uri
+    }
+}
+
+private fun decodeDecisions(raw: String?): List<Pair<String, Boolean>> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return raw.lineSequence().mapNotNull { line ->
+        val tab = line.indexOf('\t')
+        if (tab <= 0 || tab >= line.length - 1) {
+            null
+        } else {
+            val delete = line.substring(0, tab) == "1"
+            val uri = line.substring(tab + 1)
+            if (uri.isEmpty()) null else delete to uri
+        }
+    }.toList()
+}
+
+private fun saveProgress(prefs: SharedPreferences, decisions: List<Decision>, finished: Boolean) {
+    val editor = prefs.edit()
+    if (decisions.isEmpty()) {
+        editor.remove(KEY_DECISIONS)
+    } else {
+        editor.putString(KEY_DECISIONS, encodeDecisions(decisions))
+    }
+    editor.putBoolean(KEY_FINISHED, finished)
+    editor.apply()
+}
+
+private fun clearProgress(prefs: SharedPreferences) {
+    prefs.edit().remove(KEY_DECISIONS).remove(KEY_FINISHED).apply()
 }
 
 private fun hasPersistedAccess(context: Context, uri: Uri): Boolean {
