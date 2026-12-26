@@ -29,7 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -58,11 +61,13 @@ internal fun SwipeCard(
 ) {
     val cardShape = RoundedCornerShape(34.dp)
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val baseThresholdPx = with(density) { 78.dp.toPx() }
 
     var cardWidth by remember(photo.uri) { mutableFloatStateOf(0f) }
     var offsetX by remember(photo.uri) { mutableFloatStateOf(0f) }
     var offsetY by remember(photo.uri) { mutableFloatStateOf(0f) }
+    var flying by remember(photo.uri) { mutableStateOf(false) }
 
     val canSwipe = image is PhotoImage.Ready || image is PhotoImage.Error
     val swipeThreshold = max(baseThresholdPx, cardWidth * 0.24f)
@@ -84,8 +89,8 @@ internal fun SwipeCard(
             }
             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), cardShape)
-            .pointerInput(photo.uri, canSwipe, cardWidth) {
-                if (!canSwipe || cardWidth <= 0f) return@pointerInput
+            .pointerInput(photo.uri, canSwipe, cardWidth, flying) {
+                if (!canSwipe || cardWidth <= 0f || flying) return@pointerInput
                 val threshold = max(baseThresholdPx, cardWidth * 0.24f)
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -113,29 +118,53 @@ internal fun SwipeCard(
 
                     if (dragging) {
                         if (offsetX > threshold) {
-                            flyOut(direction = 1f, cardWidth = cardWidth, startX = offsetX, startY = offsetY,
-                                onOffset = { x, y ->
-                                    offsetX = x
-                                    offsetY = y
-                                })
-                            onSwipe(false)
+                            flying = true
+                            val startX = offsetX
+                            val startY = offsetY
+                            val width = cardWidth
+                            scope.launch {
+                                flyOut(
+                                    direction = 1f,
+                                    cardWidth = width,
+                                    startX = startX,
+                                    startY = startY,
+                                    onOffset = { x, y ->
+                                        offsetX = x
+                                        offsetY = y
+                                    },
+                                )
+                                onSwipe(false)
+                            }
                         } else if (offsetX < -threshold) {
-                            flyOut(direction = -1f, cardWidth = cardWidth, startX = offsetX, startY = offsetY,
-                                onOffset = { x, y ->
-                                    offsetX = x
-                                    offsetY = y
-                                })
-                            onSwipe(true)
+                            flying = true
+                            val startX = offsetX
+                            val startY = offsetY
+                            val width = cardWidth
+                            scope.launch {
+                                flyOut(
+                                    direction = -1f,
+                                    cardWidth = width,
+                                    startX = startX,
+                                    startY = startY,
+                                    onOffset = { x, y ->
+                                        offsetX = x
+                                        offsetY = y
+                                    },
+                                )
+                                onSwipe(true)
+                            }
                         } else {
                             val startX = offsetX
                             val startY = offsetY
-                            Animatable(0f).animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f),
-                            ) {
-                                val remaining = 1f - value
-                                offsetX = startX * remaining
-                                offsetY = startY * remaining
+                            scope.launch {
+                                Animatable(0f).animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 380f),
+                                ) {
+                                    val remaining = 1f - value
+                                    offsetX = startX * remaining
+                                    offsetY = startY * remaining
+                                }
                             }
                         }
                     } else {
