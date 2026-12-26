@@ -1,0 +1,33 @@
+# Swipe Fotos
+
+App Android mínima para revisar y borrar fotos locales deslizando el dedo. Sin nube, sin cuentas, sin anuncios y sin permisos de almacenamiento.
+
+## Descargar
+
+[Descargar swipe-fotos.apk](https://github.com/ReiLennux/SwipeFotos/releases/latest/download/swipe-fotos.apk)
+
+Requiere Android 9 o superior.
+
+## Uso
+
+1. Instala el APK y abre la app.
+2. Pulsa **Elegir carpeta** y selecciona una carpeta local, por ejemplo `DCIM/Camera` o `Pictures`. La app recuerda el acceso para la próxima vez.
+3. Desliza la foto a la **izquierda** para eliminarla o a la **derecha** para conservarla.
+4. Al terminar se muestra el resumen. Puedes revisar de nuevo la misma carpeta o elegir otra.
+
+La app recorre también las subcarpetas de la carpeta elegida.
+
+## Comportamiento
+
+- Las fotos se borran directamente del almacenamiento mediante el selector de carpetas de Android (Storage Access Framework). No pasan por una papelera.
+- Se piden permisos de escritura sobre la carpeta. Si el proveedor no permite borrar, la app lo indica y cuenta la foto como no eliminada.
+- No se otorgan permisos amplios de almacenamiento, cámara ni internet. La app no tiene permiso `INTERNET`.
+- En Android 11 o superior el selector del sistema no permite elegir la raíz del almacenamiento interno ni `Download`; elige una subcarpeta como `DCIM/Camera`.
+
+## Compilar
+
+```bash
+gradle :app:assembleDebug
+```
+
+El APK queda en `app/build/outputs/apk/debug/app-debug.apk`. El workflow de GitHub Actions lo compila y lo publica como release al crear un tag `v*`.
