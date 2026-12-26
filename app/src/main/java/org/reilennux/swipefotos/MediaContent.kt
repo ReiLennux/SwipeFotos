@@ -4,8 +4,8 @@ import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.view.LayoutInflater
 import android.widget.ImageView
-import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +36,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -55,7 +61,7 @@ internal fun GifContent(
         }.coerceIn(720, 2048)
     }
     val result by produceState<Pair<Boolean, Drawable?>>(initialValue = false to null, photo.uri) {
-        val drawable = withContext(Dispatchers.IO) { decodeAnimated(context, photo.uri, maxPx) }
+        val drawable = withContext(Dispatchers.IO) { decodeAnimated(context, photo.uri) }
         value = true to drawable
     }
     val loaded = result.first
@@ -82,6 +88,8 @@ internal fun GifContent(
                     ImageView(ctx).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         setBackgroundColor(android.graphics.Color.BLACK)
+                        isClickable = false
+                        isFocusable = false
                     }
                 },
                 update = { view ->
@@ -100,12 +108,14 @@ internal fun GifContent(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VideoContent(
     photo: PhotoStore.Photo,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var prepared by remember(photo.uri) { mutableStateOf(false) }
     var failed by remember(photo.uri) { mutableStateOf(false) }
 
@@ -117,34 +127,42 @@ internal fun VideoContent(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    VideoView(ctx).apply {
-                        setOnTouchListener { _, _ -> false }
-                        setOnPreparedListener { player ->
-                            player.isLooping = true
-                            player.setVolume(0f, 0f)
-                            prepared = true
-                            start()
-                        }
-                        setOnErrorListener { _, _, _ ->
-                            failed = true
-                            true
-                        }
-                        setVideoURI(photo.uri)
+                    val view = LayoutInflater.from(ctx)
+                        .inflate(R.layout.video_player_view, null) as PlayerView
+                    val player = ExoPlayer.Builder(ctx).build().apply {
+                        setMediaItem(MediaItem.fromUri(photo.uri))
+                        repeatMode = Player.REPEAT_MODE_ONE
+                        volume = 0f
+                        addListener(object : Player.Listener {
+                            override fun onPlaybackStateChanged(playbackState: Int) {
+                                if (playbackState == Player.STATE_READY) {
+                                    prepared = true
+                                }
+                            }
+
+                            override fun onPlayerError(error: PlaybackException) {
+                                failed = true
+                            }
+                        })
+                        playWhenReady = true
+                        prepare()
                     }
+                    view.player = player
+                    view.tag = player
+                    view
                 },
                 update = { view ->
-                    if (prepared && !view.isPlaying) {
-                        try {
-                            view.start()
-                        } catch (_: Exception) {
-                        }
+                    @Suppress("UNCHECKED_CAST")
+                    val player = view.tag as? ExoPlayer ?: return@AndroidView
+                    if (player.playbackState == Player.STATE_READY && !player.playWhenReady) {
+                        player.playWhenReady = true
                     }
                 },
                 onRelease = { view ->
-                    try {
-                        view.stopPlayback()
-                    } catch (_: Exception) {
-                    }
+                    val player = view.tag as? ExoPlayer
+                    view.player = null
+                    view.tag = null
+                    player?.release()
                 },
             )
         }
@@ -179,7 +197,7 @@ private fun MediaError(message: String) {
     }
 }
 
-private fun decodeAnimated(context: android.content.Context, uri: Uri, maxSize: Int): Drawable? {
+private fun decodeAnimated(context: android.content.Context, uri: Uri): Drawable? {
     return try {
         val source = if (uri.scheme == "file" && uri.path != null) {
             ImageDecoder.createSource(File(uri.path!!))

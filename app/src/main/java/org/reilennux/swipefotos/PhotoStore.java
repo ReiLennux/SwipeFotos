@@ -2,6 +2,7 @@ package org.reilennux.swipefotos;
 
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -13,6 +14,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -92,23 +94,124 @@ final class PhotoStore {
         }
     }
 
-    static List<Photo> scanDownloads(ContentResolver resolver) {
-        List<Photo> photos = new ArrayList<>();
-        String selection;
-        String[] args;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            selection = MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
-            args = new String[]{Environment.DIRECTORY_DOWNLOADS + "/%"};
-        } else {
-            selection = MediaStore.MediaColumns.DATA + " LIKE ?";
-            args = new String[]{"%/" + Environment.DIRECTORY_DOWNLOADS + "/%"};
+    static List<Photo> scanDownloads(Context context) {
+        boolean canDirect = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? Environment.isExternalStorageManager()
+                : context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        List<Photo> photos = canDirect ? scanDownloadDirs(context) : new ArrayList<>();
+        if (photos.isEmpty()) {
+            ContentResolver resolver = context.getContentResolver();
+            String selection;
+            String[] args;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                selection = MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? OR "
+                        + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
+                args = new String[]{
+                        Environment.DIRECTORY_DOWNLOADS + "/%",
+                        "Downloads/%"
+                };
+            } else {
+                selection = MediaStore.MediaColumns.DATA + " LIKE ? OR "
+                        + MediaStore.MediaColumns.DATA + " LIKE ?";
+                args = new String[]{
+                        "%/" + Environment.DIRECTORY_DOWNLOADS + "/%",
+                        "%/Downloads/%"
+                };
+            }
+            Set<String> volumes;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                volumes = MediaStore.getExternalVolumeNames(context);
+            } else {
+                volumes = Collections.singleton(MediaStore.VOLUME_EXTERNAL);
+            }
+            for (String volume : volumes) {
+                try {
+                    queryMedia(resolver, MediaStore.Images.Media.getContentUri(volume),
+                            selection, args, photos);
+                    queryMedia(resolver, MediaStore.Video.Media.getContentUri(volume),
+                            selection, args, photos);
+                } catch (Exception ignored) {
+                    // Algunos volúmenes pueden no estar disponibles.
+                }
+            }
         }
-        queryMedia(resolver, MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
-                selection, args, photos);
-        queryMedia(resolver, MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
-                selection, args, photos);
         Collections.sort(photos, (a, b) -> a.name.compareToIgnoreCase(b.name));
         return photos;
+    }
+
+    private static List<Photo> scanDownloadDirs(Context context) {
+        List<Photo> photos = new ArrayList<>();
+        Set<String> roots = new LinkedHashSet<>();
+        try {
+            File primary = Environment.getExternalStorageDirectory();
+            if (primary != null) {
+                roots.add(primary.getAbsolutePath());
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            File[] dirs = context.getExternalFilesDirs(null);
+            if (dirs != null) {
+                for (File dir : dirs) {
+                    if (dir == null) {
+                        continue;
+                    }
+                    String path = dir.getAbsolutePath();
+                    int cut = path.indexOf("/Android/data/");
+                    if (cut > 0) {
+                        roots.add(path.substring(0, cut));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        Set<String> visited = new HashSet<>();
+        for (String rootPath : roots) {
+            File root = new File(rootPath);
+            for (String name : new String[]{"Download", "Downloads"}) {
+                File dir = new File(root, name);
+                if (dir.isDirectory()) {
+                    walkDownload(dir, 0, photos, visited);
+                }
+            }
+        }
+        return photos;
+    }
+
+    private static void walkDownload(File dir, int depth, List<Photo> photos, Set<String> visited) {
+        if (depth > MAX_DEPTH) {
+            return;
+        }
+        String canonical;
+        try {
+            canonical = dir.getCanonicalPath();
+        } catch (Exception e) {
+            canonical = dir.getAbsolutePath();
+        }
+        if (!visited.add(canonical)) {
+            return;
+        }
+        File[] entries;
+        try {
+            entries = dir.listFiles();
+        } catch (Exception e) {
+            return;
+        }
+        if (entries == null) {
+            return;
+        }
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (name == null || name.startsWith(".")) {
+                continue;
+            }
+            if (entry.isDirectory()) {
+                walkDownload(entry, depth + 1, photos, visited);
+            } else if (entry.isFile() && isSupportedMedia(null, name)) {
+                photos.add(new Photo(Uri.fromFile(entry), name, null, false, entry));
+            }
+        }
     }
 
     private static void queryMedia(ContentResolver resolver, Uri collection, String selection,

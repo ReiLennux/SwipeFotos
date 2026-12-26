@@ -176,7 +176,7 @@ internal fun SwipeFotosApp() {
                 if (internal) {
                     PhotoStore.scanInternal()
                 } else if (downloads) {
-                    PhotoStore.scanDownloads(context.contentResolver)
+                    PhotoStore.scanDownloads(context)
                 } else if (uri != null) {
                     PhotoStore.scan(context.contentResolver, uri)
                 } else {
