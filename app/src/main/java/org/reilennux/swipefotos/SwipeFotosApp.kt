@@ -314,6 +314,8 @@ internal fun SwipeFotosApp() {
                     Screen.SWIPE -> SwipeScreen(
                         photos = ui.photos,
                         index = ui.decisions.size,
+                        deleteCount = ui.decisions.count { it.delete },
+                        keepCount = ui.decisions.count { !it.delete },
                         folderLabel = ui.folderUri?.let { PhotoStore.folderLabel(it) } ?: "Carpeta",
                         imageLoader = photoLoader,
                         onSwipe = onSwipe,
@@ -471,6 +473,8 @@ private fun LoadingScreen(folderLabel: String?) {
 private fun SwipeScreen(
     photos: List<PhotoStore.Photo>,
     index: Int,
+    deleteCount: Int,
+    keepCount: Int,
     folderLabel: String,
     imageLoader: PhotoLoader,
     onSwipe: (PhotoStore.Photo, Boolean) -> Unit,
@@ -490,11 +494,18 @@ private fun SwipeScreen(
     val image = rememberPhotoImage(currentPhoto.uri, maxPx, imageLoader)
     val nextImage = rememberPhotoImage(nextPhoto?.uri ?: currentPhoto.uri, maxPx, imageLoader)
 
-    val progressTarget = index.toFloat() / photos.size.toFloat()
-    val progress by animateFloatAsState(
-        targetValue = progressTarget,
+    val total = photos.size.coerceAtLeast(1).toFloat()
+    val deleteTarget = (deleteCount.toFloat() / total).coerceIn(0f, 1f)
+    val keepTarget = (keepCount.toFloat() / total).coerceIn(0f, 1f)
+    val deleteProgress by animateFloatAsState(
+        targetValue = deleteTarget,
         animationSpec = spring(dampingRatio = 0.75f, stiffness = 320f),
-        label = "progress",
+        label = "deleteProgress",
+    )
+    val keepProgress by animateFloatAsState(
+        targetValue = keepTarget,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 320f),
+        label = "keepProgress",
     )
 
     Column(
@@ -542,15 +553,22 @@ private fun SwipeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(12.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(deleteProgress.coerceIn(0f, 1f))
                     .fillMaxHeight()
-                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(keepProgress.coerceIn(0f, 1f))
+                    .fillMaxHeight()
                     .background(MaterialTheme.colorScheme.primary),
             )
         }

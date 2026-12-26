@@ -36,16 +36,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -220,7 +219,7 @@ internal fun SwipeCard(
         }
 
         SwipeStamp(
-            text = "CONSERVAR",
+            icon = painterResource(R.drawable.ic_check_circle_outline),
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             progress = keepProgress,
@@ -230,7 +229,7 @@ internal fun SwipeCard(
         )
 
         SwipeStamp(
-            text = "ELIMINAR",
+            icon = painterResource(R.drawable.ic_delete_outline),
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
             progress = deleteProgress,
@@ -293,7 +292,7 @@ private suspend fun flyOut(
 
 @Composable
 private fun SwipeStamp(
-    text: String,
+    icon: Painter,
     containerColor: Color,
     contentColor: Color,
     progress: Float,
@@ -302,21 +301,24 @@ private fun SwipeStamp(
     Surface(
         modifier = modifier.graphicsLayer {
             alpha = progress
-            val scale = 0.78f + 0.22f * progress
+            val scale = 0.72f + 0.28f * progress
             scaleX = scale
             scaleY = scale
         },
-        shape = RoundedCornerShape(50),
+        shape = SwipeShapes.large,
         color = containerColor,
         contentColor = contentColor,
-        shadowElevation = if (progress > 0f) 8.dp else 0.dp,
+        shadowElevation = if (progress > 0f) 12.dp else 0.dp,
     ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.2.sp,
-        )
+        Box(
+            modifier = Modifier.size(88.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = icon,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+            )
+        }
     }
 }
