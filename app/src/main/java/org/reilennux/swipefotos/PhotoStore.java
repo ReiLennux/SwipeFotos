@@ -9,6 +9,7 @@ import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -22,19 +23,21 @@ final class PhotoStore {
         final Uri uri;
         final String name;
         final boolean mediaStore;
+        final boolean video;
+        final boolean gif;
+        final File file;
 
-        Photo(Uri uri, String name) {
-            this(uri, name, false);
-        }
-
-        Photo(Uri uri, String name, boolean mediaStore) {
+        Photo(Uri uri, String name, String mime, boolean mediaStore, File file) {
             this.uri = uri;
             this.name = name;
             this.mediaStore = mediaStore;
+            this.file = file;
+            this.video = isVideo(mime, name);
+            this.gif = isGif(mime, name);
         }
     }
 
-    private static final int MAX_DEPTH = 8;
+    private static final int MAX_DEPTH = 14;
 
     private PhotoStore() {
     }
@@ -79,9 +82,9 @@ final class PhotoStore {
                 }
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     walk(resolver, treeUri, id, depth + 1, photos, visited);
-                } else if (isSupportedImage(mime, name)) {
+                } else if (isSupportedMedia(mime, name)) {
                     Uri uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id);
-                    photos.add(new Photo(uri, name != null ? name : "Imagen"));
+                    photos.add(new Photo(uri, name != null ? name : "Archivo", mime, false, null));
                 }
             }
         } catch (Exception ignored) {
@@ -91,46 +94,124 @@ final class PhotoStore {
 
     static List<Photo> scanDownloads(ContentResolver resolver) {
         List<Photo> photos = new ArrayList<>();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return photos;
-        }
-        Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL);
-        String[] projection = {
-                MediaStore.Images.Media._ID,
-                MediaStore.Images.Media.DISPLAY_NAME,
-                MediaStore.Images.Media.MIME_TYPE
-        };
         String selection;
         String[] args;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            selection = MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
+            selection = MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
             args = new String[]{Environment.DIRECTORY_DOWNLOADS + "/%"};
         } else {
-            selection = MediaStore.Images.Media.DATA + " LIKE ?";
+            selection = MediaStore.MediaColumns.DATA + " LIKE ?";
             args = new String[]{"%/" + Environment.DIRECTORY_DOWNLOADS + "/%"};
         }
-        String sort = MediaStore.Images.Media.DISPLAY_NAME + " COLLATE NOCASE ASC";
+        queryMedia(resolver, MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                selection, args, photos);
+        queryMedia(resolver, MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                selection, args, photos);
+        Collections.sort(photos, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        return photos;
+    }
+
+    private static void queryMedia(ContentResolver resolver, Uri collection, String selection,
+                                   String[] args, List<Photo> photos) {
+        String[] projection = {
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE
+        };
+        String sort = MediaStore.MediaColumns.DISPLAY_NAME + " COLLATE NOCASE ASC";
         try (Cursor cursor = resolver.query(collection, projection, selection, args, sort)) {
             if (cursor == null) {
-                return photos;
+                return;
             }
             while (cursor.moveToNext()) {
                 long id = cursor.getLong(0);
                 String name = cursor.getString(1);
                 String mime = cursor.getString(2);
-                if (!isSupportedImage(mime, name)) {
+                if (!isSupportedMedia(mime, name)) {
                     continue;
                 }
                 Uri uri = ContentUris.withAppendedId(collection, id);
-                photos.add(new Photo(uri, name != null ? name : "Imagen", true));
+                photos.add(new Photo(uri, name != null ? name : "Archivo", mime, true, null));
             }
         } catch (Exception ignored) {
             // Si el proveedor falla o no hay permiso, se devuelve lo encontrado.
         }
+    }
+
+    static List<Photo> scanInternal() {
+        List<Photo> photos = new ArrayList<>();
+        File root;
+        try {
+            root = Environment.getExternalStorageDirectory();
+        } catch (Exception e) {
+            return photos;
+        }
+        if (root == null || !root.exists()) {
+            return photos;
+        }
+        Set<String> visited = new HashSet<>();
+        walkFiles(root, root, 0, photos, visited);
+        Collections.sort(photos, (a, b) -> a.name.compareToIgnoreCase(b.name));
         return photos;
     }
 
-    static boolean delete(ContentResolver resolver, Uri documentUri) {
+    private static void walkFiles(File root, File dir, int depth, List<Photo> photos,
+                                  Set<String> visited) {
+        if (depth > MAX_DEPTH) {
+            return;
+        }
+        String canonicalDir;
+        try {
+            canonicalDir = dir.getCanonicalPath();
+        } catch (Exception e) {
+            canonicalDir = dir.getAbsolutePath();
+        }
+        if (!visited.add(canonicalDir)) {
+            return;
+        }
+        File[] entries;
+        try {
+            entries = dir.listFiles();
+        } catch (Exception e) {
+            return;
+        }
+        if (entries == null) {
+            return;
+        }
+        String rootPath = root.getAbsolutePath();
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (name == null || name.startsWith(".")) {
+                continue;
+            }
+            if (entry.isDirectory()) {
+                String path = entry.getAbsolutePath();
+                if (path.equals(rootPath + "/Android/data")
+                        || path.equals(rootPath + "/Android/obb")) {
+                    continue;
+                }
+                walkFiles(root, entry, depth + 1, photos, visited);
+            } else if (entry.isFile() && isSupportedMedia(null, name)) {
+                photos.add(new Photo(Uri.fromFile(entry), name, null, false, entry));
+            }
+        }
+    }
+
+    static boolean deletePhoto(ContentResolver resolver, Photo photo) {
+        if (photo.file != null) {
+            try {
+                return photo.file.exists() && photo.file.delete();
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        if (photo.mediaStore) {
+            return deleteMedia(resolver, photo.uri);
+        }
+        return deleteDocument(resolver, photo.uri);
+    }
+
+    static boolean deleteDocument(ContentResolver resolver, Uri documentUri) {
         try {
             return DocumentsContract.deleteDocument(resolver, documentUri);
         } catch (Exception e) {
@@ -162,10 +243,36 @@ final class PhotoStore {
         return "Carpeta";
     }
 
+    private static boolean isGif(String mime, String name) {
+        if (mime != null && mime.toLowerCase(Locale.ROOT).equals("image/gif")) {
+            return true;
+        }
+        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".gif");
+    }
+
+    private static boolean isVideo(String mime, String name) {
+        if (mime != null && mime.toLowerCase(Locale.ROOT).startsWith("video/")) {
+            return true;
+        }
+        if (name == null) {
+            return false;
+        }
+        String n = name.toLowerCase(Locale.ROOT);
+        return n.endsWith(".mp4") || n.endsWith(".m4v") || n.endsWith(".mkv")
+                || n.endsWith(".webm") || n.endsWith(".mov") || n.endsWith(".3gp")
+                || n.endsWith(".3g2") || n.endsWith(".avi") || n.endsWith(".wmv")
+                || n.endsWith(".flv") || n.endsWith(".mpg") || n.endsWith(".mpeg")
+                || n.endsWith(".ts") || n.endsWith(".mts") || n.endsWith(".m2ts");
+    }
+
+    private static boolean isSupportedMedia(String mime, String name) {
+        return isSupportedImage(mime, name) || isVideo(mime, name);
+    }
+
     private static boolean isSupportedImage(String mime, String name) {
         if (mime != null) {
             String m = mime.toLowerCase(Locale.ROOT);
-            if (m.equals("image/svg+xml")) {
+            if (m.equals("image/svg+xml") || m.startsWith("video/")) {
                 return false;
             }
             if (m.startsWith("image/")) {

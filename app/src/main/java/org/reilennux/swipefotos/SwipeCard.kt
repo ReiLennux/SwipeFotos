@@ -67,7 +67,7 @@ internal fun SwipeCard(
     var offsetY by remember(photo.uri) { mutableFloatStateOf(0f) }
     var flying by remember(photo.uri) { mutableStateOf(false) }
 
-    val canSwipe = image is PhotoImage.Ready || image is PhotoImage.Error
+    val canSwipe = photo.video || photo.gif || image is PhotoImage.Ready || image is PhotoImage.Error
     val swipeThreshold = max(baseThresholdPx, cardWidth * 0.24f)
     val rotation = if (cardWidth > 0f) (offsetX / cardWidth) * 13f else 0f
     val keepProgress = if (swipeThreshold > 0f) (offsetX / swipeThreshold).coerceIn(0f, 1f) else 0f
@@ -174,47 +174,53 @@ internal fun SwipeCard(
                 }
             },
     ) {
-        when (image) {
-            is PhotoImage.Ready -> Image(
-                bitmap = image.bitmap.asImageBitmap(),
-                contentDescription = photo.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (photo.video) {
+            VideoContent(photo = photo, modifier = Modifier.fillMaxSize())
+        } else if (photo.gif) {
+            GifContent(photo = photo, modifier = Modifier.fillMaxSize())
+        } else {
+            when (image) {
+                is PhotoImage.Ready -> Image(
+                    bitmap = image.bitmap.asImageBitmap(),
+                    contentDescription = photo.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-            PhotoImage.Loading -> Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                LoadingIndicator(modifier = Modifier.size(56.dp))
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "Cargando foto…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+                PhotoImage.Loading -> Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    LoadingIndicator(modifier = Modifier.size(56.dp))
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Cargando foto…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
-            PhotoImage.Error -> Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_error_outline),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(44.dp),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "No se pudo mostrar esta imagen\nDesliza a la derecha para conservarla",
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                PhotoImage.Error -> Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_error_outline),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(44.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "No se pudo mostrar esta imagen\nDesliza a la derecha para conservarla",
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 

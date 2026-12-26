@@ -8,7 +8,9 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,6 +77,7 @@ import kotlinx.coroutines.withContext
 private const val PREFS_NAME = "swipe_fotos"
 private const val KEY_TREE_URI = "tree_uri"
 private const val KEY_DOWNLOADS = "downloads"
+private const val KEY_INTERNAL = "internal"
 private const val KEY_DECISIONS = "decisions"
 private const val KEY_FINISHED = "finished"
 
@@ -102,6 +105,7 @@ private data class AppState(
     val screen: Screen = Screen.LOADING,
     val folderUri: Uri? = null,
     val isDownloads: Boolean = false,
+    val isInternal: Boolean = false,
     val photos: List<PhotoStore.Photo> = emptyList(),
     val decisions: List<Decision> = emptyList(),
     val finished: Boolean = false,
@@ -116,8 +120,8 @@ internal fun SwipeFotosApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
-    val photoLoader = remember { PhotoLoader(context.contentResolver) }
-    val thumbLoader = remember { PhotoLoader(context.contentResolver) }
+    val photoLoader = remember { PhotoLoader(context) }
+    val thumbLoader = remember { PhotoLoader(context) }
     var ui by remember { mutableStateOf(AppState()) }
     var scanToken by remember { mutableIntStateOf(0) }
     var pendingDownloadsRestore by remember { mutableStateOf(false) }
@@ -126,19 +130,30 @@ internal fun SwipeFotosApp() {
         if (Build.VERSION.SDK_INT >= 34) {
             arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
             )
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+            )
         } else {
-            val permission = if (Build.VERSION.SDK_INT >= 33) {
-                Manifest.permission.READ_MEDIA_IMAGES
-            } else {
-                Manifest.permission.READ_EXTERNAL_STORAGE
-            }
-            arrayOf(permission)
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+    val internalPermissions = remember {
+        if (Build.VERSION.SDK_INT < 30) {
+            arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            )
+        } else {
+            emptyArray()
         }
     }
 
-    fun startScan(uri: Uri?, downloads: Boolean, restoreProgress: Boolean) {
+    fun startScan(uri: Uri?, downloads: Boolean, internal: Boolean, restoreProgress: Boolean) {
         val token = ++scanToken
         if (!restoreProgress) clearProgress(prefs)
         val savedRaw = if (restoreProgress) prefs.getString(KEY_DECISIONS, null) else null
@@ -147,6 +162,7 @@ internal fun SwipeFotosApp() {
             screen = Screen.LOADING,
             folderUri = uri,
             isDownloads = downloads,
+            isInternal = internal,
             photos = emptyList(),
             decisions = emptyList(),
             finished = false,
@@ -157,7 +173,9 @@ internal fun SwipeFotosApp() {
         )
         scope.launch {
             val found = withContext(Dispatchers.IO) {
-                if (downloads) {
+                if (internal) {
+                    PhotoStore.scanInternal()
+                } else if (downloads) {
                     PhotoStore.scanDownloads(context.contentResolver)
                 } else if (uri != null) {
                     PhotoStore.scan(context.contentResolver, uri)
@@ -202,11 +220,12 @@ internal fun SwipeFotosApp() {
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         if (!persistAccess(context, uri)) {
-            prefs.edit().remove(KEY_TREE_URI).remove(KEY_DOWNLOADS).apply()
+            prefs.edit().remove(KEY_TREE_URI).remove(KEY_DOWNLOADS).remove(KEY_INTERNAL).apply()
             clearProgress(prefs)
             ui = ui.copy(
                 screen = Screen.SETUP,
                 isDownloads = false,
+                isInternal = false,
                 photos = emptyList(),
                 decisions = emptyList(),
                 finished = false,
@@ -218,13 +237,34 @@ internal fun SwipeFotosApp() {
         prefs.edit()
             .putString(KEY_TREE_URI, uri.toString())
             .putBoolean(KEY_DOWNLOADS, false)
+            .putBoolean(KEY_INTERNAL, false)
             .apply()
-        startScan(uri, downloads = false, restoreProgress = false)
+        startScan(uri, downloads = false, internal = false, restoreProgress = false)
+    }
+
+    fun showSetupMessage(message: String) {
+        ui = ui.copy(
+            screen = Screen.SETUP,
+            isDownloads = false,
+            isInternal = false,
+            message = message,
+        )
     }
 
     fun openDownloads() {
-        prefs.edit().putBoolean(KEY_DOWNLOADS, true).apply()
-        startScan(null, downloads = true, restoreProgress = false)
+        prefs.edit()
+            .putBoolean(KEY_DOWNLOADS, true)
+            .putBoolean(KEY_INTERNAL, false)
+            .apply()
+        startScan(null, downloads = true, internal = false, restoreProgress = false)
+    }
+
+    fun openInternal() {
+        prefs.edit()
+            .putBoolean(KEY_INTERNAL, true)
+            .putBoolean(KEY_DOWNLOADS, false)
+            .apply()
+        startScan(null, downloads = false, internal = true, restoreProgress = false)
     }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
@@ -234,11 +274,7 @@ internal fun SwipeFotosApp() {
             openDownloads()
         } else {
             prefs.edit().remove(KEY_DOWNLOADS).apply()
-            ui = ui.copy(
-                screen = Screen.SETUP,
-                isDownloads = false,
-                message = "Permite el acceso a las fotos para revisar la carpeta Descargas.",
-            )
+            showSetupMessage("Permite el acceso a fotos y videos para revisar Descargas.")
         }
     }
 
@@ -247,6 +283,56 @@ internal fun SwipeFotosApp() {
             openDownloads()
         } else {
             mediaPermissionLauncher.launch(mediaPermissions)
+        }
+    }
+
+    val internalPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (hasInternalAccess(context)) {
+            openInternal()
+        } else {
+            prefs.edit().remove(KEY_INTERNAL).apply()
+            showSetupMessage("Concede acceso al almacenamiento para revisar el dispositivo.")
+        }
+    }
+
+    val internalSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (hasInternalAccess(context)) {
+            openInternal()
+        } else {
+            prefs.edit().remove(KEY_INTERNAL).apply()
+            showSetupMessage("Concede acceso a todos los archivos para revisar el almacenamiento interno.")
+        }
+    }
+
+    val pickInternal: () -> Unit = {
+        if (hasInternalAccess(context)) {
+            openInternal()
+        } else if (Build.VERSION.SDK_INT >= 30) {
+            val appIntent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            )
+            val launched = try {
+                internalSettingsLauncher.launch(appIntent)
+                true
+            } catch (e: Exception) {
+                false
+            }
+            if (!launched) {
+                try {
+                    internalSettingsLauncher.launch(
+                        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    )
+                } catch (e: Exception) {
+                    showSetupMessage("No se pudo abrir el ajuste de acceso a archivos.")
+                }
+            }
+        } else {
+            internalPermissionLauncher.launch(internalPermissions)
         }
     }
 
@@ -273,18 +359,21 @@ internal fun SwipeFotosApp() {
     }
 
     LaunchedEffect(Unit) {
-        val savedDownloads = prefs.getBoolean(KEY_DOWNLOADS, false)
-        if (savedDownloads) {
+        if (prefs.getBoolean(KEY_INTERNAL, false)) {
+            if (hasInternalAccess(context)) {
+                startScan(null, downloads = false, internal = true, restoreProgress = true)
+            } else {
+                prefs.edit().remove(KEY_INTERNAL).apply()
+                clearProgress(prefs)
+                showSetupMessage("Concede acceso a todos los archivos para volver al almacenamiento interno.")
+            }
+        } else if (prefs.getBoolean(KEY_DOWNLOADS, false)) {
             if (hasMediaAccess(context, mediaPermissions)) {
-                startScan(null, downloads = true, restoreProgress = true)
+                startScan(null, downloads = true, internal = false, restoreProgress = true)
             } else {
                 prefs.edit().remove(KEY_DOWNLOADS).apply()
                 clearProgress(prefs)
-                ui = ui.copy(
-                    screen = Screen.SETUP,
-                    isDownloads = false,
-                    message = "Permite el acceso a las fotos para volver a Descargas.",
-                )
+                showSetupMessage("Permite el acceso a fotos y videos para volver a Descargas.")
             }
         } else {
             val saved = prefs.getString(KEY_TREE_URI, null)
@@ -295,12 +384,9 @@ internal fun SwipeFotosApp() {
             } else if (!hasPersistedAccess(context, uri)) {
                 prefs.edit().remove(KEY_TREE_URI).apply()
                 clearProgress(prefs)
-                ui = ui.copy(
-                    screen = Screen.SETUP,
-                    message = "Vuelve a elegir la carpeta para renovar el acceso.",
-                )
+                showSetupMessage("Vuelve a elegir la carpeta para renovar el acceso.")
             } else {
-                startScan(uri, downloads = false, restoreProgress = true)
+                startScan(uri, downloads = false, internal = false, restoreProgress = true)
             }
         }
     }
@@ -308,17 +394,21 @@ internal fun SwipeFotosApp() {
     val pickFolder: () -> Unit = { folderPicker.launch(null) }
 
     val rescan: () -> Unit = {
-        if (ui.isDownloads) {
+        if (ui.isInternal) {
+            if (hasInternalAccess(context)) {
+                startScan(null, downloads = false, internal = true, restoreProgress = false)
+            } else {
+                prefs.edit().remove(KEY_INTERNAL).apply()
+                clearProgress(prefs)
+                showSetupMessage("Concede acceso a todos los archivos para volver a revisar.")
+            }
+        } else if (ui.isDownloads) {
             if (hasMediaAccess(context, mediaPermissions)) {
-                startScan(null, downloads = true, restoreProgress = false)
+                startScan(null, downloads = true, internal = false, restoreProgress = false)
             } else {
                 prefs.edit().remove(KEY_DOWNLOADS).apply()
                 clearProgress(prefs)
-                ui = ui.copy(
-                    screen = Screen.SETUP,
-                    isDownloads = false,
-                    message = "Permite el acceso a las fotos para volver a Descargas.",
-                )
+                showSetupMessage("Permite el acceso a fotos y videos para volver a Descargas.")
             }
         } else {
             val uri = ui.folderUri
@@ -327,12 +417,9 @@ internal fun SwipeFotosApp() {
             } else if (!hasPersistedAccess(context, uri)) {
                 prefs.edit().remove(KEY_TREE_URI).apply()
                 clearProgress(prefs)
-                ui = ui.copy(
-                    screen = Screen.SETUP,
-                    message = "Vuelve a elegir la carpeta para renovar el acceso.",
-                )
+                showSetupMessage("Vuelve a elegir la carpeta para renovar el acceso.")
             } else {
-                startScan(uri, downloads = false, restoreProgress = false)
+                startScan(uri, downloads = false, internal = false, restoreProgress = false)
             }
         }
     }
@@ -417,11 +504,7 @@ internal fun SwipeFotosApp() {
             var done = 0
             for (photo in toDelete) {
                 val ok = withContext(Dispatchers.IO) {
-                    if (photo.mediaStore) {
-                        PhotoStore.deleteMedia(context.contentResolver, photo.uri)
-                    } else {
-                        PhotoStore.delete(context.contentResolver, photo.uri)
-                    }
+                    PhotoStore.deletePhoto(context.contentResolver, photo)
                 }
                 if (!ok) failed.add(photo.name)
                 done++
@@ -463,10 +546,10 @@ internal fun SwipeFotosApp() {
         }
     }
 
-    val folderLabel = if (ui.isDownloads) {
-        "Descargas"
-    } else {
-        ui.folderUri?.let { PhotoStore.folderLabel(it) }
+    val folderLabel = when {
+        ui.isInternal -> "Almacenamiento interno"
+        ui.isDownloads -> "Descargas"
+        else -> ui.folderUri?.let { PhotoStore.folderLabel(it) }
     }
 
     Box(
@@ -487,6 +570,7 @@ internal fun SwipeFotosApp() {
                 when (ui.screen) {
                     Screen.SETUP -> SetupScreen(
                         message = ui.message,
+                        onPickInternal = pickInternal,
                         onPickFolder = pickFolder,
                         onPickDownloads = pickDownloads,
                     )
@@ -507,6 +591,7 @@ internal fun SwipeFotosApp() {
                         onFinish = finishReview,
                         onChangeFolder = pickFolder,
                         onChangeDownloads = pickDownloads,
+                        onChangeInternal = pickInternal,
                     )
 
                     Screen.PREVIEW -> PreviewScreen(
@@ -518,6 +603,7 @@ internal fun SwipeFotosApp() {
                         onRestore = restorePhoto,
                         onPickFolder = pickFolder,
                         onPickDownloads = pickDownloads,
+                        onPickInternal = pickInternal,
                     )
 
                     Screen.DELETING -> DeletingScreen(
@@ -547,6 +633,7 @@ internal fun SwipeFotosApp() {
 @Composable
 private fun SetupScreen(
     message: String?,
+    onPickInternal: () -> Unit,
     onPickFolder: () -> Unit,
     onPickDownloads: () -> Unit,
 ) {
@@ -612,22 +699,36 @@ private fun SetupScreen(
             }
             Spacer(Modifier.height(24.dp))
             PrimaryActionButton(
-                text = "Elegir carpeta",
-                onClick = onPickFolder,
-                icon = painterResource(R.drawable.ic_folder_open),
+                text = "Almacenamiento interno",
+                onClick = onPickInternal,
+                icon = painterResource(R.drawable.ic_storage),
                 modifier = Modifier.fillMaxWidth(),
                 height = 68.dp,
             )
             Spacer(Modifier.height(10.dp))
-            TonalActionButton(
-                text = "Descargas",
-                onClick = onPickDownloads,
-                icon = painterResource(R.drawable.ic_download),
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                height = 56.dp,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TonalActionButton(
+                    text = "Carpeta",
+                    onClick = onPickFolder,
+                    icon = painterResource(R.drawable.ic_folder_open),
+                    modifier = Modifier.weight(1f),
+                    height = 56.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+                TonalActionButton(
+                    text = "Descargas",
+                    onClick = onPickDownloads,
+                    icon = painterResource(R.drawable.ic_download),
+                    modifier = Modifier.weight(1f),
+                    height = 56.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Text(
                 text = "Las fotos solo se borran cuando confirmas al final. No hay papelera.",
@@ -652,7 +753,7 @@ private fun LoadingScreen(folderLabel: String?) {
         LoadingIndicator(modifier = Modifier.size(68.dp))
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "Buscando imágenes…",
+            text = "Buscando fotos y videos…",
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
@@ -684,6 +785,7 @@ private fun SwipeScreen(
     onFinish: () -> Unit,
     onChangeFolder: () -> Unit,
     onChangeDownloads: () -> Unit,
+    onChangeInternal: () -> Unit,
 ) {
     val currentPhoto = photos.getOrNull(index) ?: return
     val nextPhoto = photos.getOrNull(index + 1)
@@ -694,8 +796,8 @@ private fun SwipeScreen(
             maxOf(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx()
         }.coerceIn(720, 2048)
     }
-    val image = rememberPhotoImage(currentPhoto.uri, maxPx, imageLoader)
-    val nextImage = rememberPhotoImage(nextPhoto?.uri ?: currentPhoto.uri, maxPx, imageLoader)
+    val image = rememberPhotoImage(currentPhoto, maxPx, imageLoader)
+    val nextImage = rememberPhotoImage(nextPhoto ?: currentPhoto, maxPx, imageLoader)
 
     val total = photos.size.coerceAtLeast(1).toFloat()
     val deleteTarget = (deleteCount.toFloat() / total).coerceIn(0f, 1f)
@@ -738,6 +840,7 @@ private fun SwipeScreen(
                 )
             }
             FolderChangeButton(
+                onPickInternal = onChangeInternal,
                 onPickFolder = onChangeFolder,
                 onPickDownloads = onChangeDownloads,
             )
@@ -870,6 +973,7 @@ private fun PreviewScreen(
     onRestore: (PhotoStore.Photo) -> Unit,
     onPickFolder: () -> Unit,
     onPickDownloads: () -> Unit,
+    onPickInternal: () -> Unit,
 ) {
     val toDelete = remember(decisions) { decisions.filter { it.delete }.map { it.photo } }
     val allReviewed = decisions.size >= totalPhotos
@@ -880,6 +984,7 @@ private fun PreviewScreen(
             onBack = onBack,
             onPickFolder = onPickFolder,
             onPickDownloads = onPickDownloads,
+            onPickInternal = onPickInternal,
             backLabel = backLabel,
             pending = pending,
         )
@@ -906,9 +1011,9 @@ private fun PreviewScreen(
                 )
                 Text(
                     text = if (pending > 0) {
-                        "Revisaste ${decisions.size} de $totalPhotos fotos. Las $pending restantes no se tocarán. Toca una foto para recuperarla."
+                        "Revisaste ${decisions.size} de $totalPhotos archivos. Los $pending restantes no se tocarán. Toca uno para recuperarlo."
                     } else {
-                        "Al confirmar, se borrarán de la carpeta. Toca una foto para recuperarla."
+                        "Al confirmar, se borrarán de la carpeta. Toca uno para recuperarlo."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -916,6 +1021,7 @@ private fun PreviewScreen(
             }
             Spacer(Modifier.width(8.dp))
             FolderChangeButton(
+                onPickInternal = onPickInternal,
                 onPickFolder = onPickFolder,
                 onPickDownloads = onPickDownloads,
             )
@@ -961,7 +1067,7 @@ private fun PreviewScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PrimaryActionButton(
-                text = if (toDelete.size == 1) "Eliminar 1 foto" else "Eliminar ${toDelete.size} fotos",
+                text = if (toDelete.size == 1) "Eliminar 1 archivo" else "Eliminar ${toDelete.size} archivos",
                 onClick = onConfirm,
                 icon = painterResource(R.drawable.ic_delete_outline),
                 modifier = Modifier.fillMaxWidth(),
@@ -990,7 +1096,7 @@ private fun PreviewItem(
     thumbLoader: PhotoLoader,
     onRestore: () -> Unit,
 ) {
-    val image = rememberPhotoImage(photo.uri, 360, thumbLoader)
+    val image = rememberPhotoImage(photo, 360, thumbLoader)
     Column {
         Box(
             modifier = Modifier
@@ -1026,6 +1132,24 @@ private fun PreviewItem(
                         .size(32.dp),
                 )
             }
+            if (photo.video) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_play_arrow),
+                        contentDescription = "Video",
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(16.dp),
+                    )
+                }
+            }
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1036,7 +1160,7 @@ private fun PreviewItem(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_delete_outline),
-                    contentDescription = "Marcada para eliminar",
+                    contentDescription = "Marcado para eliminar",
                     modifier = Modifier
                         .padding(6.dp)
                         .size(16.dp),
@@ -1085,6 +1209,7 @@ private fun PreviewEmptyScreen(
     onBack: () -> Unit,
     onPickFolder: () -> Unit,
     onPickDownloads: () -> Unit,
+    onPickInternal: () -> Unit,
     backLabel: String,
     pending: Int,
 ) {
@@ -1103,7 +1228,7 @@ private fun PreviewEmptyScreen(
             AppIconBadge(icon = painterResource(R.drawable.ic_photo_library))
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "No hay fotos marcadas",
+                text = "No hay archivos marcados",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -1112,9 +1237,9 @@ private fun PreviewEmptyScreen(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (pending > 0) {
-                    "Ninguna de las fotos revisadas está marcada para eliminar. Quedan $pending sin revisar."
+                    "Ninguno de los archivos revisados está marcado para eliminar. Quedan $pending sin revisar."
                 } else {
-                    "Ninguna foto está marcada para eliminar. Se conservarán todas."
+                    "Ningún archivo está marcado para eliminar. Se conservarán todos."
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1129,6 +1254,16 @@ private fun PreviewEmptyScreen(
                 ),
                 modifier = Modifier.fillMaxWidth(),
                 height = 64.dp,
+            )
+            Spacer(Modifier.height(10.dp))
+            TonalActionButton(
+                text = "Almacenamiento interno",
+                onClick = onPickInternal,
+                icon = painterResource(R.drawable.ic_storage),
+                modifier = Modifier.fillMaxWidth(),
+                height = 56.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(10.dp))
             TonalActionButton(
@@ -1173,7 +1308,7 @@ private fun DeletingScreen(done: Int, total: Int) {
         LoadingIndicator(modifier = Modifier.size(72.dp))
         Spacer(Modifier.height(20.dp))
         Text(
-            text = if (total == 1) "Eliminando 1 foto…" else "Eliminando $total fotos…",
+            text = if (total == 1) "Eliminando 1 archivo…" else "Eliminando $total archivos…",
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
@@ -1207,7 +1342,7 @@ private fun DeletingScreen(done: Int, total: Int) {
 private fun DoneScreen(result: SessionResult, onRescan: () -> Unit, onPickFolder: () -> Unit) {
     val hasFailures = result.failed.isNotEmpty()
     val title = when {
-        result.deleted > 0 && !hasFailures -> "Fotos eliminadas"
+        result.deleted > 0 && !hasFailures -> "Archivos eliminados"
         result.deleted > 0 -> "Eliminación completada"
         hasFailures -> "No se pudo eliminar"
         else -> "Nada que eliminar"
@@ -1267,14 +1402,14 @@ private fun DoneScreen(result: SessionResult, onRescan: () -> Unit, onPickFolder
             ) {
                 StatCard(
                     count = result.deleted,
-                    label = "Eliminadas",
+                    label = "Eliminados",
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
                     count = result.kept,
-                    label = "Conservadas",
+                    label = "Conservados",
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f),
@@ -1378,7 +1513,7 @@ private fun EmptyScreen(folderLabel: String, onPickFolder: () -> Unit, onRescan:
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "No se encontraron imágenes compatibles en $folderLabel.",
+                text = "No se encontraron fotos ni videos compatibles en $folderLabel.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1438,6 +1573,17 @@ private fun saveProgress(prefs: SharedPreferences, decisions: List<Decision>, fi
 
 private fun clearProgress(prefs: SharedPreferences) {
     prefs.edit().remove(KEY_DECISIONS).remove(KEY_FINISHED).apply()
+}
+
+private fun hasInternalAccess(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= 30) {
+        Environment.isExternalStorageManager()
+    } else {
+        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED &&
+            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+    }
 }
 
 private fun hasMediaAccess(context: Context, permissions: Array<String>): Boolean {
