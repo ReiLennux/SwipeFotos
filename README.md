@@ -54,6 +54,8 @@ La app recorre también las subcarpetas de la carpeta elegida.
 - `SwipeCard.kt` y `Components.kt`: tarjeta con gesto de swipe y componentes de interfaz.
 - `ProgressCodec.java`: codificación del progreso guardado, con pruebas unitarias en `app/src/test`.
 
+Documentación detallada de pantallas, acceso a archivos, persistencia y permisos en [docs/arquitectura.md](docs/arquitectura.md).
+
 ## Pruebas
 
 ```bash
