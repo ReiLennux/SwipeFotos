@@ -1419,23 +1419,15 @@ private fun EmptyScreen(folderLabel: String, onPickFolder: () -> Unit, onRescan:
 }
 
 private fun encodeDecisions(decisions: List<Decision>): String {
-    return decisions.joinToString("\n") { decision ->
-        (if (decision.delete) "1" else "0") + "\t" + decision.photo.uri
-    }
+    return ProgressCodec.encode(
+        decisions.map { decision ->
+            ProgressCodec.Entry(decision.photo.uri.toString(), decision.delete)
+        }
+    )
 }
 
 private fun decodeDecisions(raw: String?): List<Pair<String, Boolean>> {
-    if (raw.isNullOrBlank()) return emptyList()
-    return raw.lineSequence().mapNotNull { line ->
-        val tab = line.indexOf('\t')
-        if (tab <= 0 || tab >= line.length - 1) {
-            null
-        } else {
-            val delete = line.substring(0, tab) == "1"
-            val uri = line.substring(tab + 1)
-            if (uri.isEmpty()) null else uri to delete
-        }
-    }.toList()
+    return ProgressCodec.decode(raw).map { entry -> entry.uri to entry.delete }
 }
 
 private fun saveProgress(prefs: SharedPreferences, decisions: List<Decision>, finished: Boolean) {

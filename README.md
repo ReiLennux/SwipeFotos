@@ -1,5 +1,10 @@
 # Swipe Fotos
 
+![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+
 App Android para revisar fotos, GIF y vídeos locales deslizando el dedo y borrar solo los marcados al final. Interfaz Material 3 Expressive en Compose. Sin nube, sin cuentas y sin anuncios.
 
 ## Descargar
@@ -33,10 +38,35 @@ La app recorre también las subcarpetas de la carpeta elegida.
 - La app no pide cámara, ubicación ni internet. No tiene permiso `INTERNET`.
 - Los formatos de vídeo dependen del decodificador del dispositivo. Los GIF animados se muestran con el decodificador del sistema.
 
+## Tecnologías
+
+- Kotlin y Jetpack Compose con Material 3 Expressive.
+- Media3 ExoPlayer para reproducir vídeos.
+- Gradle Kotlin DSL con catálogo de versiones en `gradle/libs.versions.toml` y Gradle Wrapper.
+- Java para el acceso a archivos y MediaStore.
+- Sin dependencias de red ni servicios de Google Play.
+
+## Estructura
+
+- `app/src/main/java/org/reilennux/swipefotos/SwipeFotosApp.kt`: flujo de la app, pantallas y persistencia del progreso.
+- `PhotoStore.java`: escaneo y borrado en SAF, MediaStore y Descargas.
+- `PhotoLoader.kt` y `MediaContent.kt`: carga de imágenes, miniaturas de vídeo, GIF animados y reproductor.
+- `SwipeCard.kt` y `Components.kt`: tarjeta con gesto de swipe y componentes de interfaz.
+- `ProgressCodec.java`: codificación del progreso guardado, con pruebas unitarias en `app/src/test`.
+
+## Pruebas
+
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
 ## Compilar
 
 ```bash
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
-El APK queda en `app/build/outputs/apk/debug/app-debug.apk`. El workflow de GitHub Actions lo compila y lo publica como release al crear un tag `v*`.
+El APK queda en `app/build/outputs/apk/debug/app-debug.apk`. El workflow de GitHub Actions ejecuta las pruebas unitarias, compila el APK y lo publica como release al crear un tag `v*`.
+
+La build `release` está configurada con R8, reducción de recursos y reglas en `app/proguard-rules.pro`.
