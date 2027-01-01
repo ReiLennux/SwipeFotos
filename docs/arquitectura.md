@@ -1,4 +1,4 @@
-# 🏗️ Arquitectura de Swipe Fotos
+# Arquitectura de Swipe Fotos
 
 <div align="center">
 
@@ -11,7 +11,7 @@
 
 Swipe Fotos es una aplicación Android de una sola actividad que revisa archivos multimedia locales con gestos de deslizamiento. Solo elimina los archivos marcados cuando el usuario confirma en la vista previa. No usa red, cuentas ni servicios en la nube.
 
-## 🧭 Pantallas y flujo
+## Pantallas y flujo
 
 La máquina de estados vive en `SwipeFotosApp.kt` mediante el enum `Screen`:
 
@@ -41,7 +41,7 @@ stateDiagram-v2
 
 El estado de UI se concentra en `AppState`: carpeta actual, lista de fotos, decisiones, estado de finalización, progreso de borrado y resultado.
 
-## 📂 Acceso a archivos
+## Acceso a archivos
 
 `PhotoStore.java` encapsula el escaneo y el borrado:
 
@@ -55,7 +55,7 @@ El estado de UI se concentra en `AppState`: carpeta actual, lista de fotos, deci
 
 Los archivos no se tocan durante el swipe. El borrado definitivo solo se ejecuta en la pantalla de vista previa tras confirmar.
 
-## 🎨 Carga y reproducción
+## Carga y reproducción
 
 - `PhotoLoader.kt`: carga miniaturas e imágenes con `ContentResolver`, genera miniaturas de vídeo y decodifica GIF animados.
 - `MediaContent.kt`: reproduce vídeos en bucle sin sonido con Media3 ExoPlayer y muestra el contenido según el tipo.
@@ -63,7 +63,7 @@ Los archivos no se tocan durante el swipe. El borrado definitivo solo se ejecuta
 - `Components.kt`: botones, cabecera, barra de progreso, resumen y demás piezas de la interfaz.
 - `Theme.kt`: tema Material 3 Expressive.
 
-## 💾 Persistencia del progreso
+## Persistencia del progreso
 
 Se usa `SharedPreferences` con el archivo `swipe_fotos`:
 
@@ -76,14 +76,14 @@ Se usa `SharedPreferences` con el archivo `swipe_fotos`:
 
 `ProgressCodec` guarda una línea por archivo con el formato `<0|1>\t<uri>`, donde `1` significa eliminar y `0` conservar. Al reabrir la app, las decisiones se restauran solo si los URI siguen coincidiendo en orden con el escaneo actual; si la carpeta cambió o se vació, se limpia el progreso.
 
-## 🔐 Permisos
+## Permisos
 
 - La app no declara `INTERNET` ni permisos de cámara, ubicación o contactos.
 - Para SAF solicita permiso de lectura/escritura sobre el árbol de documentos elegido.
 - Para Descargas solicita permiso de lectura de imágenes y vídeos según la versión de Android: `READ_EXTERNAL_STORAGE` hasta Android 12; `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` desde Android 13; permisos parciales desde Android 14.
 - En Android 11 o superior, el borrado de MediaStore usa el diálogo de confirmación del sistema.
 
-## 📂 Estructura del código
+## Estructura del código
 
 ```text
 app/src/main/java/org/reilennux/swipefotos/
@@ -98,7 +98,7 @@ app/src/main/java/org/reilennux/swipefotos/
 └── Theme.kt             # Tema Material 3
 ```
 
-## 🧪 Pruebas y compilación
+## Pruebas y compilación
 
 ```bash
 ./gradlew :app:testDebugUnitTest
@@ -113,7 +113,7 @@ La build release usa R8, reducción de recursos y reglas en `app/proguard-rules.
 
 Requisitos de compilación: JDK 17, Android SDK `platforms;android-37.2` y `build-tools;36.0.0`.
 
-## 📌 Decisiones y límites
+## Decisiones y límites
 
 - No hay papelera ni copia de seguridad: los archivos confirmados se eliminan directamente.
 - El orden de los archivos es por nombre, sin agrupar por fecha ni carpeta.
