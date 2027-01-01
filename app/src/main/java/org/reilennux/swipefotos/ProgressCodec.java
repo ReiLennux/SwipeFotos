@@ -18,7 +18,7 @@ final class ProgressCodec {
     private ProgressCodec() {
     }
 
-    static String encode(@NonNull List<Entry> entries) {
+    static String encode(List<Entry> entries) {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
@@ -32,7 +32,7 @@ final class ProgressCodec {
         return builder.toString();
     }
 
-    static List<Entry> decode(@Nullable String raw) {
+    static List<Entry> decode(String raw) {
         List<Entry> entries = new ArrayList<>();
         if (raw == null || raw.trim().isEmpty()) {
             return entries;
