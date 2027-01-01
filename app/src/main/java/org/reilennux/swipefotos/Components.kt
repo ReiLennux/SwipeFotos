@@ -124,7 +124,6 @@ internal fun TonalActionButton(
 
 @Composable
 internal fun FolderChangeButton(
-    onPickInternal: () -> Unit,
     onPickFolder: () -> Unit,
     onPickDownloads: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -142,7 +141,7 @@ internal fun FolderChangeButton(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_folder_open),
-                    contentDescription = "Cambiar origen",
+                    contentDescription = "Cambiar carpeta",
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -151,19 +150,6 @@ internal fun FolderChangeButton(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            DropdownMenuItem(
-                text = { Text("Almacenamiento interno") },
-                onClick = {
-                    expanded = false
-                    onPickInternal()
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_storage),
-                        contentDescription = null,
-                    )
-                },
-            )
             DropdownMenuItem(
                 text = { Text("Elegir carpeta") },
                 onClick = {
